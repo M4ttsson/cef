@@ -12,7 +12,7 @@ index 027f394a36227bb4c56e543debf4d0300fb366fe..c4c98d38aee14086396a40b1d8b33cb9
      // on the screen, we can't actually attach to it.
      parent_window = nullptr;
 diff --git components/constrained_window/constrained_window_views.cc components/constrained_window/constrained_window_views.cc
-index cd235694d9b25449926daf8b86fad4683035a806..e2dd855d6a39b4f59c8b0ea57fd8e14224716769 100644
+index cd235694d9b25449926daf8b86fad4683035a806..4d0056f2a4ed853c3ff97f9f1b0b9cc3b306c463 100644
 --- components/constrained_window/constrained_window_views.cc
 +++ components/constrained_window/constrained_window_views.cc
 @@ -105,10 +105,17 @@ class ModalDialogHostObserverViews : public ModalDialogHostObserver {
@@ -94,7 +94,7 @@ index cd235694d9b25449926daf8b86fad4683035a806..e2dd855d6a39b4f59c8b0ea57fd8e142
  }
  
  void UpdateModalDialogPosition(views::Widget* widget,
-@@ -164,15 +151,24 @@ void UpdateModalDialogPosition(views::Widget* widget,
+@@ -164,15 +151,27 @@ void UpdateModalDialogPosition(views::Widget* widget,
      return;
    }
  
@@ -112,6 +112,9 @@ index cd235694d9b25449926daf8b86fad4683035a806..e2dd855d6a39b4f59c8b0ea57fd8e142
    if (!host_widget) {
 +#if BUILDFLAG(IS_MAC)
      widget->SetSize(size);
++#elif BUILDFLAG(IS_WIN)
++    // Keep the dialog centered on its native owner as its content changes.
++    widget->CenterWindow(size);
 +#elif BUILDFLAG(IS_POSIX)
 +    // Set the bounds here instead of relying on the default behavior of
 +    // DesktopWindowTreeHostPlatform::CenterWindow which incorrectly centers
@@ -121,7 +124,7 @@ index cd235694d9b25449926daf8b86fad4683035a806..e2dd855d6a39b4f59c8b0ea57fd8e142
      return;
    }
  
-@@ -199,11 +195,20 @@ class BrowserModalHelper {
+@@ -199,11 +198,20 @@ class BrowserModalHelper {
   public:
    static views::Widget* Show(std::unique_ptr<ui::DialogModel> dialog_model,
                               gfx::NativeWindow parent) {
@@ -144,7 +147,25 @@ index cd235694d9b25449926daf8b86fad4683035a806..e2dd855d6a39b4f59c8b0ea57fd8e142
      auto dialog = views::BubbleDialogModelHost::CreateModal(
          std::move(dialog_model), ui::mojom::ModalType::kWindow,
          will_use_custom_frame);
-@@ -337,8 +342,14 @@ views::Widget* CreateBrowserModalDialogViews(views::DialogDelegate* dialog,
+@@ -299,8 +307,16 @@ views::Widget* CreateWebModalDialogViews(views::WidgetDelegate* dialog,
+   dialog->set_use_desktop_widget_override(
+       !dialog_host->ShouldConstrainDialogBoundsByHost());
+
++  gfx::NativeView parent_view = dialog_host->GetHostView();
++  gfx::AcceleratedWidget parent_widget = gfx::kNullAcceleratedWidget;
++#if BUILDFLAG(IS_WIN)
++  // Windowless hosts can supply an owner HWND without a host view.
++  if (!parent_view) {
++    parent_widget = dialog_host->GetAcceleratedWidget();
++  }
++#endif
+   views::Widget* widget = views::DialogDelegate::CreateDialogWidget(
+-      dialog, gfx::NativeWindow(), dialog_host->GetHostView());
++      dialog, gfx::NativeWindow(), parent_view, parent_widget);
+   std::unique_ptr<ModalDialogHostObserver> observer =
+       std::make_unique<ModalDialogHostObserverViews>(
+           dialog_host, widget, /*auto_update_position=*/false);
+@@ -337,8 +353,14 @@ views::Widget* CreateBrowserModalDialogViews(views::DialogDelegate* dialog,
      parent_view = parent;
    }
  #endif
@@ -160,7 +181,7 @@ index cd235694d9b25449926daf8b86fad4683035a806..e2dd855d6a39b4f59c8b0ea57fd8e142
    widget->SetNativeWindowProperty(
        views::kWidgetIdentifierKey,
        const_cast<void*>(kConstrainedWindowWidgetIdentifier));
-@@ -355,8 +366,7 @@ views::Widget* CreateBrowserModalDialogViews(views::DialogDelegate* dialog,
+@@ -355,8 +377,7 @@ views::Widget* CreateBrowserModalDialogViews(views::DialogDelegate* dialog,
      return widget;
  
    ModalDialogHost* host =
