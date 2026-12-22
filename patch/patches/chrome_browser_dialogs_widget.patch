@@ -12,7 +12,7 @@ index 027f394a36227bb4c56e543debf4d0300fb366fe..c4c98d38aee14086396a40b1d8b33cb9
      // on the screen, we can't actually attach to it.
      parent_window = nullptr;
 diff --git components/constrained_window/constrained_window_views.cc components/constrained_window/constrained_window_views.cc
-index cd235694d9b25449926daf8b86fad4683035a806..4d0056f2a4ed853c3ff97f9f1b0b9cc3b306c463 100644
+index cd235694d9b25449926daf8b86fad4683035a806..b2d8fa2499e20d8a7c49fa6bd9e5a9acab765019 100644
 --- components/constrained_window/constrained_window_views.cc
 +++ components/constrained_window/constrained_window_views.cc
 @@ -105,10 +105,17 @@ class ModalDialogHostObserverViews : public ModalDialogHostObserver {
@@ -94,7 +94,7 @@ index cd235694d9b25449926daf8b86fad4683035a806..4d0056f2a4ed853c3ff97f9f1b0b9cc3
  }
  
  void UpdateModalDialogPosition(views::Widget* widget,
-@@ -164,15 +151,27 @@ void UpdateModalDialogPosition(views::Widget* widget,
+@@ -164,15 +151,24 @@ void UpdateModalDialogPosition(views::Widget* widget,
      return;
    }
  
@@ -110,11 +110,8 @@ index cd235694d9b25449926daf8b86fad4683035a806..4d0056f2a4ed853c3ff97f9f1b0b9cc3
    // modal dialogs are displayed as sheets, and their position is managed by a
    // ConstrainedWindowSheetController instance.
    if (!host_widget) {
-+#if BUILDFLAG(IS_MAC)
++#if BUILDFLAG(IS_MAC) || BUILDFLAG(IS_WIN)
      widget->SetSize(size);
-+#elif BUILDFLAG(IS_WIN)
-+    // Keep the dialog centered on its native owner as its content changes.
-+    widget->CenterWindow(size);
 +#elif BUILDFLAG(IS_POSIX)
 +    // Set the bounds here instead of relying on the default behavior of
 +    // DesktopWindowTreeHostPlatform::CenterWindow which incorrectly centers
@@ -124,7 +121,7 @@ index cd235694d9b25449926daf8b86fad4683035a806..4d0056f2a4ed853c3ff97f9f1b0b9cc3
      return;
    }
  
-@@ -199,11 +198,20 @@ class BrowserModalHelper {
+@@ -199,11 +195,20 @@ class BrowserModalHelper {
   public:
    static views::Widget* Show(std::unique_ptr<ui::DialogModel> dialog_model,
                               gfx::NativeWindow parent) {
@@ -147,7 +144,7 @@ index cd235694d9b25449926daf8b86fad4683035a806..4d0056f2a4ed853c3ff97f9f1b0b9cc3
      auto dialog = views::BubbleDialogModelHost::CreateModal(
          std::move(dialog_model), ui::mojom::ModalType::kWindow,
          will_use_custom_frame);
-@@ -299,8 +307,16 @@ views::Widget* CreateWebModalDialogViews(views::WidgetDelegate* dialog,
+@@ -299,8 +304,16 @@ views::Widget* CreateWebModalDialogViews(views::WidgetDelegate* dialog,
    dialog->set_use_desktop_widget_override(
        !dialog_host->ShouldConstrainDialogBoundsByHost());
 
@@ -165,7 +162,7 @@ index cd235694d9b25449926daf8b86fad4683035a806..4d0056f2a4ed853c3ff97f9f1b0b9cc3
    std::unique_ptr<ModalDialogHostObserver> observer =
        std::make_unique<ModalDialogHostObserverViews>(
            dialog_host, widget, /*auto_update_position=*/false);
-@@ -337,8 +353,14 @@ views::Widget* CreateBrowserModalDialogViews(views::DialogDelegate* dialog,
+@@ -337,8 +350,14 @@ views::Widget* CreateBrowserModalDialogViews(views::DialogDelegate* dialog,
      parent_view = parent;
    }
  #endif
@@ -181,7 +178,7 @@ index cd235694d9b25449926daf8b86fad4683035a806..4d0056f2a4ed853c3ff97f9f1b0b9cc3
    widget->SetNativeWindowProperty(
        views::kWidgetIdentifierKey,
        const_cast<void*>(kConstrainedWindowWidgetIdentifier));
-@@ -355,8 +377,7 @@ views::Widget* CreateBrowserModalDialogViews(views::DialogDelegate* dialog,
+@@ -355,8 +374,7 @@ views::Widget* CreateBrowserModalDialogViews(views::DialogDelegate* dialog,
      return widget;
  
    ModalDialogHost* host =
@@ -192,7 +189,7 @@ index cd235694d9b25449926daf8b86fad4683035a806..4d0056f2a4ed853c3ff97f9f1b0b9cc3
      DCHECK_EQ(parent_view, host->GetHostView());
      std::unique_ptr<ModalDialogHostObserver> observer =
 diff --git components/constrained_window/constrained_window_views_browsertest.cc components/constrained_window/constrained_window_views_browsertest.cc
-index 08758a30949c80749bfdf71c8a1d8af9e5908df5..3b54abf0f0562cab87f1ecc4099c382c98376ae2 100644
+index 08758a30949c80749bfdf71c8a1d8af9e5908df5..03373e3adbebbad5b94e0088fcc64c63037c2ad1 100644
 --- components/constrained_window/constrained_window_views_browsertest.cc
 +++ components/constrained_window/constrained_window_views_browsertest.cc
 @@ -5,6 +5,7 @@
@@ -244,7 +241,7 @@ index 08758a30949c80749bfdf71c8a1d8af9e5908df5..3b54abf0f0562cab87f1ecc4099c382c
   private:
    std::unique_ptr<web_modal::TestWebContentsModalDialogHost> dialog_host_;
    std::unique_ptr<web_modal::TestWebContentsModalDialogManagerDelegate>
-@@ -108,4 +123,70 @@ IN_PROC_BROWSER_TEST_F(ConstrainedWindowViewsBrowserTest,
+@@ -108,4 +123,68 @@ IN_PROC_BROWSER_TEST_F(ConstrainedWindowViewsBrowserTest,
    widget->CloseNow();
  }
 
@@ -267,11 +264,10 @@ index 08758a30949c80749bfdf71c8a1d8af9e5908df5..3b54abf0f0562cab87f1ecc4099c382c
 +}  // namespace
 +
 +IN_PROC_BROWSER_TEST_F(ConstrainedWindowViewsBrowserTest,
-+                       WindowlessDialogResizesAroundNativeOwner) {
++                       WindowlessDialogResizesInPlace) {
 +  auto* web_contents = shell()->web_contents();
 +  HWND owner = views::HWNDForNativeWindow(shell()->window());
-+  RECT owner_rect;
-+  ASSERT_TRUE(::GetWindowRect(owner, &owner_rect));
++  ASSERT_NE(nullptr, owner);
 +  auto* host = SetDialogHost(std::make_unique<WindowlessDialogHost>(owner));
 +  host->set_max_dialog_size(gfx::Size(800, 600));
 +
@@ -286,18 +282,17 @@ index 08758a30949c80749bfdf71c8a1d8af9e5908df5..3b54abf0f0562cab87f1ecc4099c382c
 +      &delegate, web_contents, views::Widget::InitParams::CLIENT_OWNS_WIDGET);
 +  HWND hwnd = views::HWNDForWidget(dialog.get());
 +  ASSERT_NE(nullptr, hwnd);
-+  EXPECT_EQ(owner, ::GetWindow(hwnd, GW_OWNER));
++  // Start away from the screen origin so a move to (0, 0) is detectable.
++  const gfx::Point origin(80, 60);
++  ASSERT_TRUE(::SetWindowPos(hwnd, nullptr, origin.x(), origin.y(), 0, 0,
++                             SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE));
 +
 +  auto expect_bounds = [&](const gfx::Size& preferred) {
 +    const gfx::Size pixels =
 +        display::win::GetScreenWin()->DIPToScreenSize(hwnd, preferred);
-+    gfx::Rect expected(owner_rect);
-+    ASSERT_GE(expected.width(), pixels.width());
-+    ASSERT_GE(expected.height(), pixels.height());
-+    expected.ClampToCenteredSize(pixels);
 +    RECT actual;
 +    ASSERT_TRUE(::GetWindowRect(hwnd, &actual));
-+    EXPECT_EQ(expected, gfx::Rect(actual));
++    EXPECT_EQ(gfx::Rect(origin, pixels), gfx::Rect(actual));
 +    EXPECT_EQ(owner, ::GetWindow(hwnd, GW_OWNER));
 +  };
 +
