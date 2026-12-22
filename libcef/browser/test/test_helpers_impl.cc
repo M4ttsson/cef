@@ -44,6 +44,15 @@
 #include "url/gurl.h"
 #include "url/origin.h"
 
+#if BUILDFLAG(IS_WIN)
+#include "cef/libcef/browser/browser_platform_delegate.h"
+#include "components/constrained_window/constrained_window_views.h"
+#include "components/web_modal/web_contents_modal_dialog_host.h"
+#include "ui/display/win/screen_win.h"
+#include "ui/views/win/hwnd_util.h"
+#include "ui/views/window/dialog_delegate.h"
+#endif
+
 #if BUILDFLAG(IS_MAC)
 #include "ui/views/test/event_generator_delegate_mac.h"
 #else
@@ -315,6 +324,67 @@ bool CefIsFeatureEnabledForTests(const CefString& feature_name) {
   }
 
   LOG(FATAL) << "Feature " << name << " is not supported";
+}
+
+bool CefRunWindowlessModalDialogForTests(
+    CefRefPtr<CefBrowser> browser,
+    const std::vector<CefSize>& content_sizes,
+    CefRefPtr<CefTestModalDialogCallback> callback) {
+  CEF_API_REQUIRE_ADDED(CEF_EXPERIMENTAL);
+  CEF_REQUIRE_UIT_RETURN(false);
+#if BUILDFLAG(IS_WIN)
+  auto browser_base = CefBrowserHostBase::FromBrowser(browser);
+  if (!browser_base || !browser_base->IsWindowless() ||
+      !browser_base->IsAlloyStyle() || !browser_base->platform_delegate() ||
+      content_sizes.empty() || !callback) {
+    return false;
+  }
+  auto* host =
+      browser_base->platform_delegate()->GetWebContentsModalDialogHost();
+  if (!host || host->GetHostView() || !host->GetAcceleratedWidget()) {
+    return false;
+  }
+
+  views::DialogDelegate delegate;
+  delegate.SetModalType(ui::mojom::ModalType::kChild);
+  delegate.SetOwnershipOfNewWidget(
+      views::Widget::InitParams::CLIENT_OWNS_WIDGET);
+  auto* contents = delegate.SetContentsView(std::make_unique<views::View>());
+  std::unique_ptr<views::Widget> dialog(
+      constrained_window::CreateWebModalDialogViews(
+          &delegate, browser_base->GetWebContents()));
+  HWND hwnd = views::HWNDForWidget(dialog.get());
+  if (!hwnd) {
+    return false;
+  }
+  for (size_t i = 0; i < content_sizes.size(); ++i) {
+    const auto& size = content_sizes[i];
+    if (size.IsEmpty()) {
+      return false;
+    }
+    contents->SetPreferredSize(gfx::Size(size.width, size.height));
+    const auto preferred = dialog->GetRootView()->GetPreferredSize({});
+    const auto available = host->GetMaximumDialogSize();
+    if (preferred.width() > available.width() ||
+        preferred.height() > available.height()) {
+      return false;
+    }
+    if (i == 0) {
+      // Establish the same compact starting bounds on fixed and unfixed builds.
+      dialog->CenterWindow(preferred);
+    } else {
+      constrained_window::UpdateWebContentsModalDialogPosition(dialog.get(),
+                                                               host);
+    }
+    const auto pixels =
+        display::win::GetScreenWin()->DIPToScreenSize(hwnd, preferred);
+    callback->OnDialogPositioned(hwnd,
+                                 CefSize(pixels.width(), pixels.height()));
+  }
+  return true;
+#else
+  return false;
+#endif
 }
 
 int CefGetChromeBrowserOwnedWidgetCountForTests(CefRefPtr<CefBrowser> browser) {

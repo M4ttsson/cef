@@ -48,6 +48,8 @@
 #error This file can be included for unit tests only
 #endif
 
+#include <vector>
+
 #include "include/cef_browser.h"
 #include "include/cef_callback.h"
 #include "include/cef_frame.h"
@@ -137,6 +139,36 @@ bool CefSendMouseClickForTesting(CefRefPtr<CefWindow> owner,
 #endif  // CEF_API_ADDED(15800)
 
 #if CEF_API_ADDED(CEF_EXPERIMENTAL)
+///
+/// Observes a windowless browser's test dialog on the browser UI thread.
+///
+/*--cef(source=client,added=experimental)--*/
+class CefTestModalDialogCallback : public virtual CefBaseRefCounted {
+ public:
+  ///
+  /// Called after positioning the dialog for each requested content size.
+  /// |dialog| is borrowed for this call. Leave the browser and dialog open.
+  /// |preferred_size| is the preferred outer size in screen pixels.
+  ///
+  /*--cef()--*/
+  virtual void OnDialogPositioned(CefWindowHandle dialog,
+                                  const CefSize& preferred_size) = 0;
+};
+
+///
+/// Create a Windows modal dialog owned by the windowless Alloy |browser|'s
+/// native parent. Center it at the first content size, then update its
+/// position through the web-modal host for each subsequent size. Entries in
+/// |content_sizes| are in DIPs and must fit the host. Calls |callback|
+/// synchronously and destroys the dialog before returning. Returns false if
+/// setup fails or the platform is unsupported. Call on the browser UI thread.
+///
+/*--cef(added=experimental)--*/
+bool CefRunWindowlessModalDialogForTests(
+    CefRefPtr<CefBrowser> browser,
+    const std::vector<CefSize>& content_sizes,
+    CefRefPtr<CefTestModalDialogCallback> callback);
+
 ///
 /// Returns the number of native widgets owned by the Chrome-style browser
 /// window associated with |browser|, excluding the browser window itself.

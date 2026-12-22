@@ -534,6 +534,14 @@ source_set("libcef_test_support") {
     "//ui/views:test_support",
   ]
 
+  if (is_win) {
+    deps += [
+      "//components/constrained_window",
+      "//components/web_modal",
+      "//ui/display",
+    ]
+  }
+
   configs += [
     ":libcef_includes_config",
   ]
