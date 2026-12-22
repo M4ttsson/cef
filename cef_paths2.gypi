@@ -710,7 +710,6 @@
     'ceftests_sources_win': [
       'tests/ceftests/keyboard_input_unittest_win.cc',
       'tests/ceftests/os_rendering_unittest_win.cc',
-      'tests/ceftests/osr_modal_dialog_unittest_win.cc',
       'tests/ceftests/osr_renderer_test_util_win.h',
       'tests/ceftests/osr_renderer_d3d11_win_unittest.cc',
       'tests/ceftests/resource_util_win_dir.cc',

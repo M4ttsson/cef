@@ -191,6 +191,130 @@ index cd235694d9b25449926daf8b86fad4683035a806..4d0056f2a4ed853c3ff97f9f1b0b9cc3
    if (host) {
      DCHECK_EQ(parent_view, host->GetHostView());
      std::unique_ptr<ModalDialogHostObserver> observer =
+diff --git components/constrained_window/constrained_window_views_browsertest.cc components/constrained_window/constrained_window_views_browsertest.cc
+index 08758a30949c80749bfdf71c8a1d8af9e5908df5..3b54abf0f0562cab87f1ecc4099c382c98376ae2 100644
+--- components/constrained_window/constrained_window_views_browsertest.cc
++++ components/constrained_window/constrained_window_views_browsertest.cc
+@@ -5,6 +5,7 @@
+ #include "components/constrained_window/constrained_window_views.h"
+
+ #include <memory>
++#include <utility>
+
+ #include "build/build_config.h"
+ #include "components/constrained_window/constrained_window_views_client.h"
+@@ -24,6 +25,13 @@
+ #include "ui/views/widget/widget.h"
+ #include "ui/views/window/dialog_delegate.h"
+
++#if BUILDFLAG(IS_WIN)
++#include <windows.h>
++
++#include "ui/display/win/screen_win.h"
++#include "ui/views/win/hwnd_util.h"
++#endif
++
+ namespace constrained_window {
+
+ class TestConstrainedWindowViewsClient : public ConstrainedWindowViewsClient {
+@@ -53,9 +61,8 @@ class ConstrainedWindowViewsBrowserTest : public content::ContentBrowserTest {
+
+     dialog_delegate_ = std::make_unique<
+         web_modal::TestWebContentsModalDialogManagerDelegate>();
+-    dialog_host_ = std::make_unique<web_modal::TestWebContentsModalDialogHost>(
+-        web_contents->GetNativeView());
+-    dialog_delegate_->set_web_contents_modal_dialog_host(dialog_host_.get());
++    SetDialogHost(std::make_unique<web_modal::TestWebContentsModalDialogHost>(
++        web_contents->GetNativeView()));
+
+     web_modal::WebContentsModalDialogManager::CreateForWebContents(
+         web_contents);
+@@ -63,6 +70,14 @@ class ConstrainedWindowViewsBrowserTest : public content::ContentBrowserTest {
+         ->SetDelegate(dialog_delegate_.get());
+   }
+
++ protected:
++  web_modal::TestWebContentsModalDialogHost* SetDialogHost(
++      std::unique_ptr<web_modal::TestWebContentsModalDialogHost> host) {
++    dialog_delegate_->set_web_contents_modal_dialog_host(host.get());
++    dialog_host_ = std::move(host);
++    return dialog_host_.get();
++  }
++
+  private:
+   std::unique_ptr<web_modal::TestWebContentsModalDialogHost> dialog_host_;
+   std::unique_ptr<web_modal::TestWebContentsModalDialogManagerDelegate>
+@@ -108,4 +123,70 @@ IN_PROC_BROWSER_TEST_F(ConstrainedWindowViewsBrowserTest,
+   widget->CloseNow();
+ }
+
++#if BUILDFLAG(IS_WIN)
++namespace {
++
++class WindowlessDialogHost : public web_modal::TestWebContentsModalDialogHost {
++ public:
++  explicit WindowlessDialogHost(HWND owner)
++      : TestWebContentsModalDialogHost(gfx::NativeView()), owner_(owner) {}
++
++  gfx::AcceleratedWidget GetAcceleratedWidget() const override {
++    return owner_;
++  }
++
++ private:
++  const HWND owner_;
++};
++
++}  // namespace
++
++IN_PROC_BROWSER_TEST_F(ConstrainedWindowViewsBrowserTest,
++                       WindowlessDialogResizesAroundNativeOwner) {
++  auto* web_contents = shell()->web_contents();
++  HWND owner = views::HWNDForNativeWindow(shell()->window());
++  RECT owner_rect;
++  ASSERT_TRUE(::GetWindowRect(owner, &owner_rect));
++  auto* host = SetDialogHost(std::make_unique<WindowlessDialogHost>(owner));
++  host->set_max_dialog_size(gfx::Size(800, 600));
++
++  views::DialogDelegate delegate;
++  delegate.SetOwnershipOfNewWidget(
++      views::Widget::InitParams::CLIENT_OWNS_WIDGET);
++  delegate.SetModalType(ui::mojom::ModalType::kChild);
++  auto* contents = delegate.SetContentsView(std::make_unique<views::View>());
++  const gfx::Size compact(250, 40);
++  contents->SetPreferredSize(compact);
++  auto dialog = ShowWebModalDialogViewsOwned(
++      &delegate, web_contents, views::Widget::InitParams::CLIENT_OWNS_WIDGET);
++  HWND hwnd = views::HWNDForWidget(dialog.get());
++  ASSERT_NE(nullptr, hwnd);
++  EXPECT_EQ(owner, ::GetWindow(hwnd, GW_OWNER));
++
++  auto expect_bounds = [&](const gfx::Size& preferred) {
++    const gfx::Size pixels =
++        display::win::GetScreenWin()->DIPToScreenSize(hwnd, preferred);
++    gfx::Rect expected(owner_rect);
++    ASSERT_GE(expected.width(), pixels.width());
++    ASSERT_GE(expected.height(), pixels.height());
++    expected.ClampToCenteredSize(pixels);
++    RECT actual;
++    ASSERT_TRUE(::GetWindowRect(hwnd, &actual));
++    EXPECT_EQ(expected, gfx::Rect(actual));
++    EXPECT_EQ(owner, ::GetWindow(hwnd, GW_OWNER));
++  };
++
++  const gfx::Size initial = dialog->GetRootView()->GetPreferredSize({});
++  expect_bounds(initial);
++  contents->SetPreferredSize(gfx::Size(250, 220));
++  const gfx::Size tall = dialog->GetRootView()->GetPreferredSize({});
++  ASSERT_GT(tall.height(), initial.height());
++  UpdateWebContentsModalDialogPosition(dialog.get(), host);
++  expect_bounds(tall);
++  contents->SetPreferredSize(compact);
++  UpdateWebContentsModalDialogPosition(dialog.get(), host);
++  expect_bounds(initial);
++}
++#endif  // BUILDFLAG(IS_WIN)
++
+ }  // namespace constrained_window
 diff --git components/constrained_window/native_web_contents_modal_dialog_manager_views.cc components/constrained_window/native_web_contents_modal_dialog_manager_views.cc
 index d6a4e8f1360013d30c6b1cbf21b07de7bdb9b4a6..36fff71c169648aa79d8bcc957d29420856fd464 100644
 --- components/constrained_window/native_web_contents_modal_dialog_manager_views.cc
